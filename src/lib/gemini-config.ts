@@ -15,8 +15,11 @@ export const geminiConfig = {
    */
   model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
 
-  /** Maximum generated tokens per AI Receptionist reply. */
-  maxOutputTokens: 600,
+  /**
+   * Maximum generated tokens per AI Receptionist reply (includes internal
+   * Gemini 3.x thinking tokens as well as final visible answer tokens).
+   */
+  maxOutputTokens: 2048,
 
   /** Timeout in milliseconds for upstream Gemini API requests. */
   requestTimeoutMs: 25_000,

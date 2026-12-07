@@ -263,6 +263,10 @@ export async function POST(request: Request) {
 
     const reply = response.text?.trim();
     if (!reply) {
+      console.error("[api/chat] Gemini returned empty text", {
+        model: geminiConfig.model,
+        finishReason: response.candidates?.[0]?.finishReason,
+      });
       return buildFallbackPayload(
         "AI_ERROR",
         `I could not generate a complete response just now. Please try rephrasing, or message us directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
