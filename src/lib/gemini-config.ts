@@ -16,6 +16,18 @@ export const geminiConfig = {
   model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
 
   /**
+   * Fallback models tried in order if the primary model is unavailable for
+   * this API key/region (e.g. 404 "model not found") or temporarily overloaded.
+   */
+  fallbackModels: [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+    "gemini-2.5-flash",
+  ],
+
+  /**
    * Maximum generated tokens per AI Receptionist reply (includes internal
    * Gemini 3.x thinking tokens as well as final visible answer tokens).
    */
@@ -55,4 +67,11 @@ export function getGeminiApiKey(): string | null {
     return null;
   }
   return key;
+}
+
+/** Ordered, de-duplicated list of models to attempt for each request. */
+export function getModelChain(): string[] {
+  return Array.from(
+    new Set([geminiConfig.model, ...geminiConfig.fallbackModels].filter(Boolean))
+  );
 }

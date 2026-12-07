@@ -2,7 +2,16 @@ import { GoogleGenAI, type Content } from "@google/genai";
 import { NextResponse } from "next/server";
 import { buildSystemInstruction } from "@/config/ai-knowledge";
 import { businessConfig } from "@/config/business";
-import { geminiConfig, getGeminiApiKey } from "@/lib/gemini-config";
+import {
+  geminiConfig,
+  getGeminiApiKey,
+  getModelChain,
+} from "@/lib/gemini-config";
+import {
+  parseGeminiError,
+  shouldTryNextModel,
+  type ParsedGeminiError,
+} from "@/lib/gemini-errors";
 import { checkRateLimit, extractClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -47,27 +56,159 @@ function buildFallbackPayload(
   );
 }
 
+interface AttemptLog {
+  model: string;
+  ok: boolean;
+  status?: number;
+  reason?: string;
+  detail?: string;
+}
+
+/**
+ * Calls Gemini, automatically falling back to alternative models when the
+ * primary model is unavailable for this key or temporarily overloaded.
+ */
+async function generateWithFallback(
+  apiKey: string,
+  contents: Content[],
+  signal: AbortSignal,
+  withSystemInstruction = true
+): Promise<
+  | { ok: true; text: string; model: string; attempts: AttemptLog[] }
+  | { ok: false; error: ParsedGeminiError; attempts: AttemptLog[] }
+> {
+  const ai = new GoogleGenAI({ apiKey });
+  const attempts: AttemptLog[] = [];
+  let lastError: ParsedGeminiError = {
+    reason: "UNKNOWN",
+    detail: "No model attempted",
+  };
+
+  for (const model of getModelChain()) {
+    if (signal.aborted) {
+      lastError = { reason: "TIMEOUT", detail: "Request timed out" };
+      break;
+    }
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          ...(withSystemInstruction
+            ? { systemInstruction: buildSystemInstruction() }
+            : {}),
+          maxOutputTokens: geminiConfig.maxOutputTokens,
+          abortSignal: signal,
+        },
+      });
+      const text = response.text?.trim();
+      if (text) {
+        attempts.push({ model, ok: true });
+        return { ok: true, text, model, attempts };
+      }
+      const finishReason = String(
+        response.candidates?.[0]?.finishReason ?? "EMPTY"
+      );
+      lastError = { reason: "UNKNOWN", detail: `Empty reply (${finishReason})` };
+      attempts.push({ model, ok: false, reason: "EMPTY", detail: finishReason });
+      // An empty reply is model-specific; try the next model.
+      continue;
+    } catch (error: unknown) {
+      const parsed = parseGeminiError(error);
+      lastError = parsed;
+      attempts.push({
+        model,
+        ok: false,
+        status: parsed.status,
+        reason: parsed.reason,
+        detail: parsed.detail,
+      });
+      console.error("[api/chat] Gemini attempt failed", {
+        model,
+        status: parsed.status,
+        googleStatus: parsed.googleStatus,
+        reason: parsed.reason,
+        detail: parsed.detail,
+      });
+      if (!shouldTryNextModel(parsed.reason)) break;
+    }
+  }
+
+  return { ok: false, error: lastError, attempts };
+}
+
 /**
  * Lightweight status probe (never reveals or touches the API key value).
+ * Append `?diagnose=1` to run a tiny live Gemini test that reports which
+ * model works and a redacted upstream error reason if none do.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const configured = getGeminiApiKey() !== null;
-  return NextResponse.json(
-    {
-      ok: true,
-      service: "Edris Mobile Massage AI Receptionist",
-      configured,
-      model: geminiConfig.model,
-      contact: {
-        phone: businessConfig.phoneDisplay,
-        whatsappUrl: businessConfig.whatsappUrl,
-      },
+  const url = new URL(request.url);
+  const diagnose = url.searchParams.get("diagnose") === "1";
+
+  const base = {
+    ok: true,
+    service: "Edris Mobile Massage AI Receptionist",
+    configured,
+    model: geminiConfig.model,
+    contact: {
+      phone: businessConfig.phoneDisplay,
+      whatsappUrl: businessConfig.whatsappUrl,
     },
-    {
+  };
+
+  if (!diagnose) {
+    return NextResponse.json(base, {
       status: 200,
       headers: { "Cache-Control": "no-store" },
-    }
+    });
+  }
+
+  const rate = checkRateLimit(`diag:${extractClientIp(request)}`);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ...base, diagnostic: { error: "RATE_LIMITED" } },
+      { status: 429, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    return NextResponse.json(
+      { ...base, diagnostic: { live: false, reason: "MISSING_API_KEY" } },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    geminiConfig.requestTimeoutMs
   );
+  try {
+    const result = await generateWithFallback(
+      apiKey,
+      [{ role: "user", parts: [{ text: "Reply with the single word: ready" }] }],
+      controller.signal,
+      false
+    );
+    return NextResponse.json(
+      {
+        ...base,
+        diagnostic: result.ok
+          ? { live: true, workingModel: result.model, attempts: result.attempts }
+          : {
+              live: false,
+              reason: result.error.reason,
+              attempts: result.attempts,
+            },
+      },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 /**
@@ -249,31 +390,44 @@ export async function POST(request: Request) {
   );
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const result = await generateWithFallback(
+      apiKey,
+      normalizedHistory,
+      controller.signal
+    );
 
-    const response = await ai.models.generateContent({
-      model: geminiConfig.model,
-      contents: normalizedHistory,
-      config: {
-        systemInstruction: buildSystemInstruction(),
-        maxOutputTokens: geminiConfig.maxOutputTokens,
-        abortSignal: controller.signal,
-      },
-    });
+    if (!result.ok) {
+      const { reason } = result.error;
 
-    const reply = response.text?.trim();
-    if (!reply) {
-      console.error("[api/chat] Gemini returned empty text", {
-        model: geminiConfig.model,
-        finishReason: response.candidates?.[0]?.finishReason,
-      });
+      if (reason === "TIMEOUT") {
+        return buildFallbackPayload(
+          "AI_ERROR",
+          `The AI Receptionist took too long to respond. Please try again shortly, or chat with us directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
+          504
+        );
+      }
+      if (reason === "QUOTA_EXCEEDED") {
+        return buildFallbackPayload(
+          "RATE_LIMITED",
+          `Our AI Receptionist is currently experiencing high demand. Please try again in a moment, or message us directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
+          429
+        );
+      }
+      if (reason === "INVALID_API_KEY" || reason === "PERMISSION_DENIED") {
+        return buildFallbackPayload(
+          "AI_UNAVAILABLE",
+          `Our AI Receptionist is temporarily unavailable while configuration is being finalised. Please contact ${businessConfig.name} directly on WhatsApp or call ${businessConfig.phoneDisplay}.`,
+          503
+        );
+      }
       return buildFallbackPayload(
         "AI_ERROR",
-        `I could not generate a complete response just now. Please try rephrasing, or message us directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
+        `Our AI Receptionist encountered a temporary issue. Please try again in a moment, or reach ${businessConfig.name} directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
         502
       );
     }
 
+    const reply = result.text;
     const suggestsWhatsApp =
       reply.toLowerCase().includes("booking enquiry summary") ||
       reply.includes("wa.me/233570515128") ||
@@ -295,52 +449,6 @@ export async function POST(request: Request) {
           "X-RateLimit-Remaining": String(rate.remainingMinute),
         },
       }
-    );
-  } catch (error: unknown) {
-    // Log structured, non-sensitive error details only (never log API keys)
-    const errName = error instanceof Error ? error.name : "UnknownError";
-    const errStatus =
-      typeof error === "object" &&
-      error !== null &&
-      "status" in error &&
-      typeof (error as { status: unknown }).status === "number"
-        ? (error as { status: number }).status
-        : undefined;
-
-    console.error("[api/chat] Gemini request failed", {
-      name: errName,
-      status: errStatus,
-      model: geminiConfig.model,
-    });
-
-    if (errName === "AbortError") {
-      return buildFallbackPayload(
-        "AI_ERROR",
-        `The AI Receptionist took too long to respond. Please try again shortly, or chat with us directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
-        504
-      );
-    }
-
-    if (errStatus === 429) {
-      return buildFallbackPayload(
-        "RATE_LIMITED",
-        `Our AI Receptionist is currently experiencing high demand. Please try again in a moment, or message us directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
-        429
-      );
-    }
-
-    if (errStatus === 401 || errStatus === 403) {
-      return buildFallbackPayload(
-        "AI_UNAVAILABLE",
-        `Our AI Receptionist is temporarily unavailable while configuration is being finalised. Please contact ${businessConfig.name} directly on WhatsApp or call ${businessConfig.phoneDisplay}.`,
-        503
-      );
-    }
-
-    return buildFallbackPayload(
-      "AI_ERROR",
-      `Our AI Receptionist encountered a temporary issue. Please try again in a moment, or reach ${businessConfig.name} directly on WhatsApp at ${businessConfig.phoneDisplay}.`,
-      502
     );
   } finally {
     clearTimeout(timeoutId);

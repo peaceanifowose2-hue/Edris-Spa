@@ -339,7 +339,7 @@ export function AIReceptionist() {
         <section
           role="dialog"
           aria-label="AI Receptionist chat window"
-          className="chat-panel-enter flex h-[min(590px,calc(100dvh-1.5rem))] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-sand bg-ivory shadow-[0_28px_75px_rgba(19,42,33,0.28)] sm:w-[400px]"
+          className="chat-panel-enter flex h-[min(590px,calc(100dvh-1.5rem))] w-[min(400px,calc(100dvw-1.5rem))] max-w-[calc(100dvw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-sand bg-ivory shadow-[0_28px_75px_rgba(19,42,33,0.28)]"
         >
           {/* Chat Header */}
           <header className="flex items-center justify-between border-b border-gold/25 bg-forest px-5 py-4 text-ivory">
@@ -555,7 +555,7 @@ export function AIReceptionist() {
                 aria-label="Message AI Receptionist"
                 maxLength={MAX_INPUT_CHARS + 50}
                 disabled={isTyping}
-                className="max-h-28 flex-1 resize-none bg-transparent py-1 text-sm leading-snug text-charcoal placeholder:text-charcoal-muted/60 focus:outline-none disabled:opacity-60"
+                className="max-h-28 min-w-0 flex-1 resize-none bg-transparent py-1 text-base leading-snug sm:text-sm text-charcoal placeholder:text-charcoal-muted/60 focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"
