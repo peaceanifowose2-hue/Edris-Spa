@@ -13,15 +13,15 @@ export const geminiConfig = {
    * Default stable, low-latency Gemini model (overridable via server env var
    * GEMINI_MODEL in Vercel without changing code).
    */
-  model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
+  model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash",
 
   /**
    * Fallback models tried in order if the primary model is unavailable for
    * this API key/region (e.g. 404 "model not found") or temporarily overloaded.
    */
   fallbackModels: [
-    "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
     "gemini-flash-lite-latest",
     "gemini-flash-latest",
     "gemini-2.5-flash",

@@ -19,7 +19,7 @@ Premium, production-ready website for **Edris Mobile Massage**, a mobile massage
   - Floating branded chat launcher at the bottom-right corner of every page.
   - Responsive chat dialog with welcome message, starter prompt chips, timestamps, animated typing indicator, session history (`sessionStorage`), minimise, reset, and close controls.
   - Strict server-side `GEMINI_API_KEY` handling (never exposed to browser JS or `NEXT_PUBLIC_` variables).
-  - Centralized model configuration (`src/lib/gemini-config.ts`, defaulting to `gemini-3.5-flash-lite` via `@google/genai`).
+  - Centralized model configuration (`src/lib/gemini-config.ts`, defaulting to `gemini-3.5-flash` via `@google/genai`).
   - Dynamic knowledge base (`src/config/ai-knowledge.ts`) synchronized with `business.ts` and `services.ts`, enforcing strict truthfulness rules (never fabricates prices, durations, credentials, medical advice, or confirmed bookings).
   - Request payload validation, body-size limits (`24 KB`), timeout protection (`25s`), and sliding-window per-IP rate limiting.
   - Graceful fallback when `GEMINI_API_KEY` is missing: the site works normally and the chat presents a helpful message with a prefilled WhatsApp button (`https://wa.me/233570515128`).
@@ -95,7 +95,7 @@ Add your Google Gemini API key inside `.env.local` (never commit `.env.local` to
 
 ```env
 GEMINI_API_KEY=your_real_gemini_api_key_here
-GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_MODEL=gemini-3.5-flash
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
@@ -125,7 +125,7 @@ npm run start
 | Variable | Required | Scope | Description |
 | --- | --- | --- | --- |
 | `GEMINI_API_KEY` | Yes (for live AI replies) | Server-only (`Production`, `Preview`, `Development`) | API key created in [Google AI Studio](https://aistudio.google.com/apikey). **Never** use `NEXT_PUBLIC_GEMINI_API_KEY`. |
-| `GEMINI_MODEL` | Optional | Server-only | Overrides the default Gemini model (`gemini-3.5-flash-lite`) configured in `src/lib/gemini-config.ts`. |
+| `GEMINI_MODEL` | Optional | Server-only | Overrides the default Gemini model (`gemini-3.5-flash`) configured in `src/lib/gemini-config.ts`. |
 | `NEXT_PUBLIC_SITE_URL` | Optional | Public | Canonical site URL used in Open Graph tags, JSON-LD, sitemap, and `robots.txt` (defaults to `https://edris-mobile-massage.vercel.app`). |
 
 ### How to Add `GEMINI_API_KEY` in Vercel and Redeploy
@@ -230,7 +230,8 @@ Next.js `<Image>` automatically serves optimised WebP/AVIF variants sized per vi
 ## Troubleshooting
 
 - **AI Receptionist says “temporarily unavailable”:** Confirm `GEMINI_API_KEY` is saved in Vercel **Settings → Environment Variables** for the active environment (`Production`) and that you **redeployed** *after* adding it. Check `/api/chat` (`GET`) to confirm `"configured": true`.
-- **Gemini API returns an upstream error (401/403/404):** Verify your key is active in Google AI Studio with the Generative Language API enabled, and check that `GEMINI_MODEL` refers to a current supported model (default: `gemini-3.5-flash-lite`).
+- **AI Receptionist shows "temporarily unavailable" / "temporary issue":** Open `https://edris-mobile-massage.vercel.app/api/chat?diagnose=1` to run a tiny live test. It reports which model works and a redacted upstream reason (e.g. `OVERLOADED`, `INVALID_API_KEY`, `MODEL_NOT_FOUND`, `QUOTA_EXCEEDED`) without ever revealing the key. The route automatically falls back through `fallbackModels` in `src/lib/gemini-config.ts` when a model is overloaded or unavailable.
+- **Gemini API returns an upstream error (401/403/404):** Verify your key is active in Google AI Studio with the Generative Language API enabled, and check that `GEMINI_MODEL` refers to a current supported model (default: `gemini-3.5-flash`).
 - **WhatsApp didn’t open automatically after submitting the form:** Some mobile/desktop browsers block `window.open` popups. Use the green **Open in WhatsApp** button or **Copy Message** button shown directly inside the confirmation card.
 - **Rate limit reached (`429`):** `/api/chat` limits each IP to 12 requests/minute and 60 requests/hour to prevent abuse. Wait for the countdown shown in the message or reach out via WhatsApp.
 - **Google Map shows the wrong pin:** Replace `location.mapEmbedUrl` in `src/config/business.ts` with the exact embed URL copied from Google Maps (**Share → Embed a map**).
