@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-forest: #132a21;
+  --color-forest-soft: #1b3a2e;
+  --color-forest-light: #244c3d;
+  --color-gold: #c6a46c;
+  --color-gold-light: #dec497;
+  --color-gold-deep: #8b6a35;
+  --color-ivory: #fcfbf7;
+  --color-cream: #f6f1e7;
+  --color-beige: #ebe2d3;
+  --color-sand: #d8cbb6;
+  --color-charcoal: #1e211f;
+  --color-charcoal-muted: #4b514d;
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 84px;
+    background-color: var(--color-cream);
+    color: var(--color-charcoal);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-charcoal);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background-color: rgba(198, 164, 108, 0.3);
+    color: #132a21;
+  }
+
+  :focus-visible {
+    outline: 2px solid #c6a46c;
+    outline-offset: 2px;
+  }
+}
+
+/* Luxury typographic refinements */
+.font-display {
+  font-family: var(--font-serif);
+  font-feature-settings: "liga" 1, "kern" 1;
+}
+
+/* Hairline botanical gradient rule */
+.gold-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(198, 164, 108, 0) 0%,
+    rgba(198, 164, 108, 0.7) 50%,
+    rgba(198, 164, 108, 0) 100%
+  );
+}
+
+/* Subtle section reveal animation */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal-hidden {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-stagger-1 {
+  animation: fadeSlideUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+.hero-stagger-2 {
+  animation: fadeSlideUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+.hero-stagger-3 {
+  animation: fadeSlideUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
+}
+.hero-stagger-4 {
+  animation: fadeSlideUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.38s both;
+}
+
+/* Typing indicator dots inside AI Receptionist */
+@keyframes typingBounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  animation: typingBounce 1.25s infinite ease-in-out;
+}
+.typing-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.typing-dot:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+/* Gentle chat panel entrance */
+@keyframes chatOpen {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.chat-panel-enter {
+  animation: chatOpen 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Custom refined scrollbar for AI chat transcript */
+.chat-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.chat-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.chat-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(19, 42, 33, 0.18);
+  border-radius: 9999px;
+}
+.chat-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(19, 42, 33, 0.32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal-hidden,
+  .reveal-visible,
+  .hero-stagger-1,
+  .hero-stagger-2,
+  .hero-stagger-3,
+  .hero-stagger-4,
+  .chat-panel-enter,
+  .typing-dot {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
